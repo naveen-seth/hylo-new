@@ -21,7 +21,7 @@ final class StandardLibraryLoadingTests: XCTestCase {
   }
 
   func testStandardLibraryLoadingMinimal() async throws {
-    var driver = Driver(targetSpecification: .native())
+    var driver = try Driver(targetSpecification: .native())
     try await driver.load(Module.standardLibraryName, withSourcesAt: StandardLibraryRoot.localMinimal().root)
   }
 

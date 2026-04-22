@@ -224,7 +224,7 @@ final class CompilerTests: XCTestCase {
   private func compile(_ input: TestDescription) async throws -> CompilationResult {
     self.testCase = input
 
-    var driver = try Driver(moduleCachePath: CompilerTests.moduleCachePath.url, targetSpecification: .native())
+    var driver = try Driver(moduleCachePath: CompilerTests.moduleCachePath.url, targetSpecification: .native(), standardLibrary: input.manifest.standardLibrary)
 
     if input.manifest.requiresStandardLibrary {
       try await driver.loadStandardLibrary()
@@ -285,7 +285,7 @@ final class CompilerTests: XCTestCase {
       // if (try driver.lowerToLLVM(stdlibID)).containsError { return done() }
     }
 
-    if input.manifest.stage == .executableLinking {
+    if input.manifest.stage == .executableLinking || input.manifest.stage == .run {
       let outputDirectory = try FileManager.default.createUniqueTemporaryDirectory()
 
       let executable = outputDirectory.appendingPathComponent(driver.program[m].name)
@@ -297,7 +297,7 @@ final class CompilerTests: XCTestCase {
   }
 
   /// Asserts that the exit code of `observed` matches `expected`.
-  private func assertExitCode(_ expected: Int32, in observed: ExecutionResult, testCaseRoot: URL) {
+  private func assertExitCode(_ expected: Int32, in observed: Process.ExecutionResult, testCaseRoot: URL) {
     XCTAssertEqual(
       observed.exitCode,
       expected,
@@ -305,14 +305,14 @@ final class CompilerTests: XCTestCase {
   }
 
   /// Asserts that the standard output of `observed` matches `expected`.
-  private func assertStandardOutput(_ expected: String, in observed: ExecutionResult, testCaseRoot: URL) {
+  private func assertStandardOutput(_ expected: String, in observed: Process.ExecutionResult, testCaseRoot: URL) {
     XCTAssertEqual(
       observed.standardOutput,
       expected,
       "mismatched stdout.\nSource: \(testCaseRoot.path)\n")
   }
 
-  private func execute(_ executable: URL) throws -> ExecutionResult {
+  private func execute(_ executable: URL) throws -> Process.ExecutionResult {
     let process = Process()
     let standardOutput = Pipe()
     let standardError = Pipe()

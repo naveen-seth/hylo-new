@@ -29,18 +29,16 @@ final class SimpleFunctionEmitterTest: XCTestCase {
     XCTAssertEqual(
       d.program[m0].functions.map { $0.show(using: &p1) }.joined(separator: "\n"),
       """
-      fun add(_:_:)(let %p0: Int&, let %p1: Int&, set %p2: Int&) {
+      fun add(_:_:)(let %p0: Int, let %p1: Int, set %p2: Int) {
       %b0:
         %r0 = access [let] %p0
         %r1 = access [let] %p1
         %r2 = access [set] %p2
         %r3 = apply Int.infix+(%r0, %r1) => %r2
         %r4 = end %r2
-        %r5 = end %r1
-        %r6 = end %r0
-        %r7 = return
+        %r5 = return
       }
-      fun Int.infix+(let %p0: Int&, let %p1: Int&, set %p2: Int&)
+      fun Int.infix+(let %p0: Int, let %p1: Int, set %p2: Int)
       """)
 
     try assertNoDiagnostics(in: d.program)
@@ -51,18 +49,18 @@ final class SimpleFunctionEmitterTest: XCTestCase {
     XCTAssertEqual(
       d.program[m0].functions.map { $0.show(using: &p) }.joined(separator: "\n"),
       """
-      fun add(_:_:)(let %p0: Int&, let %p1: Int&, set %p2: Int&) {
+      fun add(_:_:)(let %p0: Int, let %p1: Int, set %p2: Int) {
       %b0:
         %r0 = access [let] %p0
         %r1 = access [let] %p1
         %r2 = access [set] %p2
         %r3 = apply Int.infix+(%r0, %r1) => %r2
-        %r4 = end %r2
-        %r5 = end %r1
+        %r7 = end %r1
         %r6 = end %r0
-        %r7 = return
+        %r4 = end %r2
+        %r5 = return
       }
-      fun Int.infix+(let %p0: Int&, let %p1: Int&, set %p2: Int&)
+      fun Int.infix+(let %p0: Int, let %p1: Int, set %p2: Int)
       """)
 
     let m = try transpileToLLVM(m0, in: d.program, compilingFor: .host())
@@ -87,7 +85,7 @@ final class SimpleFunctionEmitterTest: XCTestCase {
 
   }
   func testInt32Creation() async throws {
-    var d = Driver(targetSpecification: .native(), standardLibrary: .localMinimal())
+    var d = try Driver(targetSpecification: .native(), standardLibrary: .localMinimal())
     try await d.loadStandardLibrary()
 
     let m0 = d.program.demandModule(.init("M0"))
@@ -112,17 +110,16 @@ final class SimpleFunctionEmitterTest: XCTestCase {
     XCTAssertEqual(
       d.program[m0].functions.map { $0.show(using: &p1) }.joined(separator: "\n"),
       """
-      fun create(set %p0: Int32&) {
+      fun create(set %p0: Int32) {
       %b0:
         %r0 = alloca Void, #preferred
         %r1 = access [set] %p0
         %r2 = access [set] %r0
         %r3 = apply Int32.init(%r1) => %r2
         %r4 = end %r2
-        %r5 = end %r1
-        %r6 = return
+        %r5 = return
       }
-      fun Int32.init(set %p0: Int32&, set %p1: Void&)
+      fun Int32.init(set %p0: Int32, set %p1: Void)
       """)
 
     try assertNoDiagnostics(in: d.program)
@@ -135,20 +132,20 @@ final class SimpleFunctionEmitterTest: XCTestCase {
     XCTAssertEqual(
       d.program[m0].functions.map { $0.show(using: &p) }.joined(separator: "\n"),
       """
-      fun create(set %p0: Int32&) {
+      fun create(set %p0: Int32) {
       %b0:
         %r0 = alloca Void, #preferred
         %r1 = access [set] %p0
         %r2 = access [set] %r0
         %r3 = apply Int32.init(%r1) => %r2
+        %r6 = end %r1
         %r4 = end %r2
-        %r5 = end %r1
         %r7 = access [sink] %r0
         %r8 = assume_state %r7 uninitialized
         %r9 = end %r7
-        %r6 = return
+        %r5 = return
       }
-      fun Int32.init(set %p0: Int32&, set %p1: Void&)
+      fun Int32.init(set %p0: Int32, set %p1: Void)
       """)
 
     let m = try transpileToLLVM(m0, in: d.program, compilingFor: .host())
