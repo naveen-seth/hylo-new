@@ -14,7 +14,7 @@ fun malloc(bytes: Int) -> Int
 fun free(ptr: Int) -> Void
 
 public fun main() {
-  let five = Int.zero().successor().successor().successor().successor().successor()
+  let five = 5
   print(five)
   
   let ptr = malloc(five)

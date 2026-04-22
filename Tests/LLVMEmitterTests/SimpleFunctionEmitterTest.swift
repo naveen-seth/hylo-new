@@ -1,4 +1,5 @@
 import Driver
+import Foundation
 import FrontEnd
 import LLVMEmitter
 import XCTest

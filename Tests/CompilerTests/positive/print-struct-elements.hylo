@@ -15,11 +15,7 @@ struct Triple is Deinitializable {
 
 
 public fun main() {
-  let c = Triple(
-    a: Int.zero().successor(),
-    b: Int.zero().successor().successor(),
-    c: Int.zero().successor().successor().successor()
-  )
+  let c = Triple(a: 1, b: 2, c: 3)
 
   print(c.a)
   print(c.b)

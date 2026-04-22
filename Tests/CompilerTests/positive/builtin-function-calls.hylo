@@ -55,9 +55,9 @@ public struct SimpleInt is Deinitializable {
 /// Prints `b` as `0` or `1`.
 fun print_bool(b: Bool) {
   if b {
-    print(Int.one())
+    print(1)
   } else {
-    print(Int.zero())
+    print(0)
   }
 }
 
@@ -68,8 +68,8 @@ fun print_simple_int(i: SimpleInt) {
 
 public fun main() {
   print_simple_int(SimpleInt())
-  print_bool(Bool.makeTrue())
-  print_bool(Bool.makeFalse())
+  print_bool(true)
+  print_bool(false)
 
   print_bool(SimpleInt().successor() == SimpleInt())
   print_bool(SimpleInt().successor() != SimpleInt())

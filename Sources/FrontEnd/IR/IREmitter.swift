@@ -973,8 +973,8 @@ internal struct IREmitter {
       arguments.append(lowered(lvalue: a.value))
     }
 
-    assert(!program.types.hasContext(t.type))
-    assert(arguments.count == parameters.count)
+    assert(!program.types.hasContext(t.type), "invalid call: \(program.show(t.type)) has a context")
+    assert(arguments.count == parameters.count, "invalid call: \(program.show(t.type)) has \(parameters.count) parameters, but \(arguments.count) arguments")
 
     return lowering(e) { (me) in
       // Form accesses on the parameters. Note that we won't close these accesses here because, if
@@ -1271,7 +1271,7 @@ internal struct IREmitter {
     let abstraction = program.types.seenAsTermAbstraction(program.type(assignedTo: d))!
     var result: [IRParameter] = []
 
-    precondition(program.tag(of: d) == FunctionDeclaration.self, "TODO")
+    precondition(program.tag(of: d) == FunctionDeclaration.self, "TODO \(program.show(d)))")
 
     // Parameters of memberwise initializers have no explicit declarations.
     if program.isMemberwiseInitializer(d) {
@@ -1971,7 +1971,7 @@ internal struct IREmitter {
       return _type_apply(x, to: a)
 
     default:
-      fatalError()
+      unreachable("unexpected witness value: \(program.show(witness.value)) : \(program.show(witness.type))")
     }
   }
 

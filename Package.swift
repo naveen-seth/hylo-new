@@ -45,6 +45,7 @@ let package = Package(
       dependencies: [
         .target(name: "Driver"),
         .target(name: "FrontEnd"),
+        .target(name: "StandardLibrary"),
         .target(name: "Utilities"),
         .product(name: "ArgumentParser", package: "swift-argument-parser"),
         .product(name: "SwiftyLLVM", package: "Swifty-LLVM"),
@@ -170,7 +171,7 @@ func allNonSwiftFiles(in directory: String) -> [String] {
   else { return [] }
   
   let l = enumerator.compactMap { $0 as? String }
-    .filter { !isDirectory(directory + "/" + $0) }
+    .filter { !$0.hasSuffix(".swift") && !isDirectory(directory + "/" + $0) }
 
   return l
 }
@@ -181,7 +182,8 @@ func allNonSwiftFiles(in directory: String) -> [String] {
 func isDirectory(_ path: String) -> Bool {
   // Heuristic for common file formats:
   if path.hasSuffix(".hylo") || path.hasSuffix(".swift") || path.hasSuffix(".observed") ||
-    path.hasSuffix(".expected") || path.hasSuffix(".diagnostics") || path.hasSuffix(".c") {
+    path.hasSuffix(".expected") || path.hasSuffix(".diagnostics") || path.hasSuffix(".c") ||
+    path.hasSuffix(".executable") || path.hasSuffix(".exe") {
     return false
   }
 

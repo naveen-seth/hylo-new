@@ -170,8 +170,13 @@ private struct CodeGenerationContext: ~Copyable {
     llvm.setLinkage(.private, for: transpilation)
 
     let int32 = program.standardLibraryType(.int32)
+    let int = program.standardLibraryType(.int)
 
-    if let r = f.returnRegister, let rt = f.result(of: r), rt.type == int32 {
+    guard let r = f.returnRegister, let rt = f.result(of: r) else {
+      fatalError("Function \(f) has no return register or result.")
+    }
+
+    if rt.type == int32 {
       // Calling as `fun main() -> Int32`
       let t = StructType.UnsafeReference(program.llvmType(from: int32, in: &llvm))!
       let s = llvm.insertAlloca(t, at: p)
@@ -180,12 +185,48 @@ private struct CodeGenerationContext: ~Copyable {
       let statusPointer = llvm.insertGetStructElementPointer(of: s, typed: t, index: 0, at: p)
       let status = llvm.insertLoad(llvm.i32, from: statusPointer, at: p)
       llvm.insertReturn(status, at: p)
-    } else {
+    } else if rt.type == int {
+      let t = StructType.UnsafeReference(program.llvmType(from: int, in: &llvm))!
+      let s = llvm.insertAlloca(t, at: p)
+      _ = llvm.insertCall(transpilation, on: (s), at: p)
+
+      let word = llvm.layout.pointerSizedIntegerType
+      let wordBitWidth = word.unsafe[].bitWidth
+      let statusPointer = llvm.insertGetStructElementPointer(of: s, typed: t, index: 0, at: p)
+      let status = llvm.insertLoad(word, from: statusPointer, at: p)
+
+      if wordBitWidth == 32 {
+        llvm.insertReturn(status, at: p)
+      } else if wordBitWidth < 32 {
+        let widened = llvm.insertSignExtend(status, to: llvm.i32, at: p)
+        llvm.insertReturn(widened, at: p)
+      } else {
+        // Word is wider than `i32`; truncate and verify the value round-trips.
+        // truncate, sign-extend back, and compare to the original. If they differ, the high bits
+        // carried information that would be lost, meaning the value is out of range.
+        let narrow = llvm.insertTrunc(status, to: llvm.i32, at: p)
+        let roundTripped = llvm.insertSignExtend(narrow, to: word, at: p)
+        let fits = llvm.insertIntegerComparison(.eq, roundTripped, status, at: p)
+
+        let returnBlock = llvm.appendBlock(named: "return", to: main)
+        let trapBlock = llvm.appendBlock(named: "overflow", to: main)
+        llvm.insertCondBr(if: fits, then: returnBlock, else: trapBlock, at: p)
+
+        let trapPoint = llvm.endOf(trapBlock)
+        let trap = llvm.intrinsic(named: IntrinsicFunction.llvm.trap)!
+        _ = llvm.insertCall(trap, on: [], at: trapPoint)
+        llvm.insertUnreachable(at: trapPoint)
+
+        llvm.insertReturn(narrow, at: llvm.endOf(returnBlock))
+      }
+    } else if rt.type == .void {
       // Calling as `fun main() -> Void`
       let t = program.llvmType(from: AnyTypeIdentity.void, in: &llvm)
       let s = llvm.insertAlloca(t, at: p)
       _ = llvm.insertCall(transpilation, on: (s), at: p)
       llvm.insertReturn(llvm.i32.unsafe[].zero, at: p)
+    } else {
+      fatalError("main() must return Int32, Int or Void. Got: \(program.show(rt.type))")
     }
   }
 
