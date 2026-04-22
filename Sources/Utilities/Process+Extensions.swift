@@ -74,13 +74,19 @@ extension Process {
   }
 
 
-  /// The result of executing a program.
+  /// The result of executing a process.
   public struct ExecutionResult {
 
+    /// The standard output of the process.
     public let standardOutput: String
+
+    /// The standard error of the process.
     public let standardError: String
+
+    /// The exit code of the process.
     public let exitCode: Int32
 
+    /// Creates an instance from its parts.
     public init(standardOutput: String, standardError: String, exitCode: Int32) {
       self.standardOutput = standardOutput
       self.standardError = standardError

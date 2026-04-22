@@ -154,7 +154,7 @@ public struct IRFunction: Sendable {
     blocks.firstAddress
   }
 
-  /// `true` iff `self` takes some generic parameters. 
+  /// `true` iff `self` accepts generic type parameters.
   public var isGeneric: Bool {
     !typeParameters.isEmpty
   }

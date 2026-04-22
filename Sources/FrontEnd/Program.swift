@@ -22,8 +22,13 @@ public struct Program: Sendable {
   /// or by `self.load(module:from:)` after the standard library has been deserialized.
   private var standardLibraryDeclarations: [StandardLibraryEntity: DeclarationIdentity] = [:]
 
+  /// The `Never` type of Hylo.
+  public let never: AnyTypeIdentity
+
   /// Creates an empty program.
-  public init() {}
+  public init() {
+    self.never = types.never().erased
+  }
 
   /// `true` if the program has errors.
   public var containsError: Bool {

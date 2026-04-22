@@ -38,7 +38,7 @@ final class CompilerTests: XCTestCase {
         encoding: .utf8)
 
       if manifest.stage != .run && self.expectedStandardOutput != nil {
-        throw TestFailure.invalidTestDescription("stdout assertion requires stage:run")
+        throw TestFailure.invalidTestDescription(message: "stdout assertion requires stage:run")
       }
     }
 
@@ -335,8 +335,10 @@ final class CompilerTests: XCTestCase {
   private enum TestFailure: Error {
 
     case missingExecutableOutput
-    case compilationError(String)
-    case invalidTestDescription(String)
+
+    case compilationError(message: String)
+
+    case invalidTestDescription(message: String)
 
     var localizedDescription: String {
       switch self {
@@ -407,7 +409,7 @@ final class CompilerTests: XCTestCase {
       }
       report.write(o)
     }
-    throw TestFailure.compilationError(report)
+    throw TestFailure.compilationError(message:report)
   }
 
   /// Returns a message explaining `delta`, which is the result of comparing `expectation` to some

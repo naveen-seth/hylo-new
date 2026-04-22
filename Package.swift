@@ -170,15 +170,18 @@ func allNonSwiftFiles(in directory: String) -> [String] {
   else { return [] }
   
   let l = enumerator.compactMap { $0 as? String }
-    .filter { !$0.hasSuffix(".swift") && !isDirectory(directory + "/" + $0) }
+    .filter { !isDirectory(directory + "/" + $0) }
 
   return l
 }
 
+/// Returns `true` iff the given path represents a directory.
+/// 
+/// Common file formats are detected with a heuristic, otherwise checking based on file system.
 func isDirectory(_ path: String) -> Bool {
   // Heuristic for common file formats:
-  if path.hasSuffix(".hylo") || path.hasSuffix(".observed") || path.hasSuffix(".expected") ||
-    path.hasSuffix(".diagnostics") || path.hasSuffix(".c") {
+  if path.hasSuffix(".hylo") || path.hasSuffix(".swift") || path.hasSuffix(".observed") ||
+    path.hasSuffix(".expected") || path.hasSuffix(".diagnostics") || path.hasSuffix(".c") {
     return false
   }
 
