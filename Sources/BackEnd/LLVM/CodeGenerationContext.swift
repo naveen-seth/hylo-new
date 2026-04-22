@@ -74,12 +74,6 @@ private struct CodeGenerationContext: ~Copyable {
   /// The module's identity that's being transpiled.
   private let moduleID: FrontEnd.Module.ID
 
-  /// The functions from the current module to transpile.
-  private let functions: [FrontEnd.IRFunction]
-
-  /// `isFunctionTranspiled[i]` is `true` iff the `i`th function's transpilation has begun.
-  private var isFunctionTranspiled: [Bool]
-
   /// Initialized a new instance from its parts, without lowering anything.
   private init(
     transpiling module: FrontEnd.Module.ID, in program: Program,
@@ -89,9 +83,6 @@ private struct CodeGenerationContext: ~Copyable {
       program.modules.elements[module].key, targetMachine: targetMachine)
     self.program = program
     self.moduleID = module
-    // FIXME: avoid copying the whole array a second time. FrontEnd could expose an array instead of an opaque collection.
-    self.functions = program.modules.elements[module].value.functions.map { $0 }
-    self.isFunctionTranspiled = Array(repeating: false, count: functions.count)
   }
 
   /// Incorporates all IR entities from an IR module to an LLVM module.
@@ -100,8 +91,8 @@ private struct CodeGenerationContext: ~Copyable {
     compilingFor targetMachine: consuming SwiftyLLVM.TargetMachine
   ) throws -> Self {
     var context = try Self(transpiling: module, in: program, compilingFor: targetMachine)
-    for f in context.functions.indices {
-      try context.incorporate(functionWithIndex: f)
+    for f in context.sourceModule.functions {
+      try context.incorporate(f)
     }
     return context
   }
@@ -116,14 +107,8 @@ private struct CodeGenerationContext: ~Copyable {
     get { program.modules.elements[moduleID].value }
   }
 
-  /// Transpiles function with index `i` if not already transpiled.
-  mutating func incorporate(functionWithIndex i: Int) throws {
-    /// Don't re-transpile functions. TODO see if this is actually necessary.
-    if isFunctionTranspiled[i] { return }
-    isFunctionTranspiled[i] = true
-
-    let f = functions[i]
-
+  /// Transpiles `f` into the LLVM module.
+  mutating func incorporate(_ f: IRFunction) throws {
     /// Don't transpile generic functions.
     if f.isGeneric { return }
 
