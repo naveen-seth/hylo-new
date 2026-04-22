@@ -335,6 +335,11 @@ public struct Module: Sendable {
     ir.functions.values
   }
 
+  // The IR variables in `self`.
+  public var variables: OrderedDictionary<IRGlobal.Name, IRGlobal>.Values {
+    ir.variables.values
+  }
+
   /// The identities of the source files in `self`.
   public var sourceFileIdentities: [SourceFile.ID] {
     (0 ..< sources.count).map({ (s) in SourceFile.ID(module: identity, offset: s) })

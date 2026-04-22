@@ -91,6 +91,9 @@ private struct CodeGenerationContext: ~Copyable {
     compilingFor targetMachine: consuming SwiftyLLVM.TargetMachine
   ) throws -> Self {
     var context = try Self(transpiling: module, in: program, compilingFor: targetMachine)
+    for v in context.source.variables {
+      try context.incorporate(v)
+    }
     for f in context.source.functions {
       try context.incorporate(f)
     }
@@ -136,6 +139,44 @@ private struct CodeGenerationContext: ~Copyable {
     if program.isModuleEntry(f) {
       defineMain(calling: f)
     }
+  }
+
+  private func get_global_accessor_name(_ v: IRGlobal) -> String {
+    return "access_" + program.show(v.name);
+  }
+
+   /// Transpiles `v` into the LLVM module.
+  private mutating func incorporate(_ v: IRGlobal) throws {
+    var is_initialized = llvm.addGlobalVariable(program.show(v.name) + "_is_initialized", llvm.i1)
+    is_initialized.unsafe[].initializer = llvm.i1.unsafe[].constant(-1).erased
+    let v_type = program.llvmType(from: v.storageType, in: &llvm)
+    var v_val = llvm.addGlobalVariable(program.show(v.name), v_type)
+    v_val.unsafe[].initializer = v_type.unsafe[].null
+
+    let accessor = llvm.declareFunction(get_global_accessor_name(v), llvm.functionType(from: (), to: llvm.ptr))
+    let b = llvm.appendBlock(to: accessor)
+    let p = llvm.endOf(b)
+
+    let transpiledFunction = declareFunction(transpiledFrom: source.functions[v.initializer])
+
+    let initializer: BasicBlock.UnsafeReference
+    do {
+      initializer = llvm.appendBlock(named: "initializer", to: accessor)
+      let i = llvm.endOf(initializer)
+      _ = llvm.insertCall(transpiledFunction, on: (v_val), at: i)
+      llvm.insertStore(llvm.i1.unsafe[].constant(0), to: is_initialized, at: i)
+      llvm.insertReturn(v_val, at: i)
+    }
+
+    let initialized: BasicBlock.UnsafeReference
+    do {
+      initialized = llvm.appendBlock(named: "initialized", to: accessor)
+      let i = llvm.endOf(initialized)
+      llvm.insertReturn(v_val, at: i)
+    }
+
+    let flag = llvm.insertLoad(llvm.i1, from: is_initialized, at: p)
+    llvm.insertCondBr(if: flag, then: initializer, else: initialized, at: p)
   }
 
   /// Inserts or retrieves the transpiled declaration of an IR function `f`.
@@ -347,6 +388,8 @@ private struct CodeGenerationContext: ~Copyable {
         insert(branch: i)
       case IRConditionalBranch.self:
         insert(conditionalBranch: i)
+      case IRGlobalAccess.self:
+        insert(global_access: i)
       case IRLoad.self:
         insert(load: i)
       case IRMemoryCopy.self:
@@ -393,6 +436,14 @@ private struct CodeGenerationContext: ~Copyable {
     func insert(access i: AnyInstructionIdentity) {
       let s = f.at(i) as! IRAccess
       register[.register(i)] = llvmOperand(s.source)
+    }
+
+    func insert(global_access i: AnyInstructionIdentity) {
+        let s = f.at(i) as! IRGlobalAccess
+        let accessor = llvm.function(named: get_global_accessor_name(s.source))!.erased
+        let accessor_type = llvm.functionType(from: (), to: llvm.ptr)
+        let ret = llvm.insertCall(accessor, typed: accessor_type, on: (), at: insertionPoint)
+        register[.register(i)] = ret.erased;
     }
 
     /// Inserts the transpilation of `i` at `insertionPoint`.
