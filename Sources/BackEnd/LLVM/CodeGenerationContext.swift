@@ -654,23 +654,26 @@ private struct CodeGenerationContext: ~Copyable {
       //       of: base, typed: i8, indices: [byteOffset], at: insertionPoint
       //     ).erased
 
-      // case .atomic_load_relaxed:
-      //   let source = llvm(s.operands[0])
-      //   let l = insertLoad(ptr, from: source, at: insertionPoint)
-      //   setOrdering(.monotonic, for: l)
-      //   register[.register(i)] = l.erased
+      case .atomic_load_relaxed(let t):
+        let target = program.llvmType(from: t, in: &llvm)
+        let source = llvmOperand(s.operands[0])
+        let l = llvm.insertLoad(target, from: source, at: insertionPoint)
+        llvm.setOrdering(.monotonic, for: l)
+        register[.register(i)] = l.asAnyValue
 
-      // case .atomic_load_acquire:
-      //   let source = llvm(s.operands[0])
-      //   let l = insertLoad(ptr, from: source, at: insertionPoint)
-      //   setOrdering(.acquire, for: l)
-      //   register[.register(i)] = l.erased
+      case .atomic_load_acquire(let t):
+        let target = program.llvmType(from: t, in: &llvm)
+        let source = llvmOperand(s.operands[0])
+        let l = llvm.insertLoad(target, from: source, at: insertionPoint)
+        llvm.setOrdering(.acquire, for: l)
+        register[.register(i)] = l.asAnyValue
 
-      // case .atomic_load_seqcst:
-      //   let source = llvm(s.operands[0])
-      //   let l = insertLoad(ptr, from: source, at: insertionPoint)
-      //   setOrdering(.sequentiallyConsistent, for: l)
-      //   register[.register(i)] = l.erased
+      case .atomic_load_seqcst(let t):
+        let target = program.llvmType(from: t, in: &llvm)
+        let source = llvmOperand(s.operands[0])
+        let l = llvm.insertLoad(target, from: source, at: insertionPoint)
+        llvm.setOrdering(.sequentiallyConsistent, for: l)
+        register[.register(i)] = l.asAnyValue
 
       // case .atomic_store_relaxed:
       //   let target = llvm(s.operands[0])

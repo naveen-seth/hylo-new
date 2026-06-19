@@ -156,12 +156,15 @@ public enum BuiltinFunction: Hashable, Sendable {
   //  case atomic_store_release(MachineType.ID)
   //
   //  case atomic_store_seqcst(MachineType.ID)
-  //
-  //  case atomic_load_relaxed(MachineType.ID)
-  //
-  //  case atomic_load_acquire(MachineType.ID)
-  //
-  //  case atomic_load_seqcst(MachineType.ID)
+
+  /// In LLVM: `load atomic .. relaxed`.
+  case atomic_load_relaxed(MachineType.ID)
+
+  /// In LLVM: `load atomic .. acquire`.
+  case atomic_load_acquire(MachineType.ID)
+
+  /// In LLVM: `load atomic .. seq_cst`.
+  case atomic_load_seqcst(MachineType.ID)
   //
   //  case atomic_swap_relaxed(MachineType.ID)
   //
@@ -404,9 +407,8 @@ extension BuiltinFunction {
 
     case .addressOf:
       let t0 = s.fresh().erased
-      let t1 = s.demand(RemoteType(projectee: t0, access: .let)).erased
       let t2 = s.demand(MachineType.ptr).erased
-      return s.demand(Arrow(inputs: [.init(label: "of", access: .let, type: t1)], output: t2))
+      return s.demand(Arrow(inputs: [.init(label: "of", access: .sink, type: t0)], output: t2))
 
     case .markUninitialized:
       let t0 = s.fresh().erased
@@ -508,12 +510,19 @@ extension BuiltinFunction {
     //      return .init(.builtin(.ptr), ^t, to: .void)
     //    case .atomic_store_seqcst(let t):
     //      return .init(.builtin(.ptr), ^t, to: .void)
-    //    case .atomic_load_relaxed(let t):
-    //      return .init(.builtin(.ptr), to: ^t)
-    //    case .atomic_load_acquire(let t):
-    //      return .init(.builtin(.ptr), to: ^t)
-    //    case .atomic_load_seqcst(let t):
-    //      return .init(.builtin(.ptr), to: ^t)
+    case .atomic_load_relaxed(let t):
+      // TODO: Question: When to use/not use a label? Why is `.addressOf` labled?
+      // let p = s.demand(MachineType.ptr)
+      // return s.demand(
+      //     Arrow(inputs: [.init(label: "from", access: .let, type: p)], output: t))
+      let p = s.demand(MachineType.ptr)
+      return s.demand(Arrow(p, to: t))
+    case .atomic_load_acquire(let t):
+      let p = s.demand(MachineType.ptr)
+      return s.demand(Arrow(p, to: t))
+    case .atomic_load_seqcst(let t):
+      let p = s.demand(MachineType.ptr)
+      return s.demand(Arrow(p, to: t))
     //    case .atomic_swap_relaxed(let t):
     //      return .init(.builtin(.ptr), ^t, to: ^t)
     //    case .atomic_swap_acquire(let t):
@@ -846,12 +855,12 @@ extension BuiltinFunction: Showable {
     //      return "atomic_store_release_\(t)"
     //    case .atomic_store_seqcst(let t):
     //      return "atomic_store_seqcst_\(t)"
-    //    case .atomic_load_relaxed(let t):
-    //      return "atomic_load_relaxed_\(t)"
-    //    case .atomic_load_acquire(let t):
-    //      return "atomic_load_acquire_\(t)"
-    //    case .atomic_load_seqcst(let t):
-    //      return "atomic_load_seqcst_\(t)"
+    case .atomic_load_relaxed(let t):
+      return "atomic_load_relaxed_\(t)"
+    case .atomic_load_acquire(let t):
+      return "atomic_load_acquire_\(t)"
+    case .atomic_load_seqcst(let t):
+      return "atomic_load_seqcst_\(t)"
     //    case .atomic_swap_relaxed(let t):
     //      return "atomic_swap_relaxed_\(t)"
     //    case .atomic_swap_acquire(let t):
@@ -1262,13 +1271,13 @@ extension BuiltinFunction {
     case "zeroinitializer":
       guard let t = machineType(&tokens) else { return nil }
       self = .zeroinitializer(s.demand(t))
-    //
-    //    case "atomic":
-    //      if let t = tokens.first, t.contains("fence") {
-    //        self.init(fence: n)
-    //      } else {
-    //        self.init(atomic: n)
-    //      }
+
+    case "atomic":
+      if let t = tokens.first, t.contains("fence") {
+          self.init(fence: n)
+      } else {
+          self.init(atomic: n, uniquingTypesWith: &s)
+      }
 
     default:
       return nil
@@ -1277,264 +1286,268 @@ extension BuiltinFunction {
   //
   //  /// An atomic fence function whose name—up to the open parenthesis—is `n`, or `nil` if no such
   //  /// built-in function exists.
-  //  private init?(fence n: String) {
-  //    precondition(n.starts(with: "atomic_"))
-  //    switch n {
-  //    case "atomic_fence_acquire":
-  //      self = .atomic_fence_acquire
-  //    case "atomic_fence_release":
-  //      self = .atomic_fence_release
-  //    case "atomic_fence_acqrel":
-  //      self = .atomic_fence_acqrel
-  //    case "atomic_fence_seqcst":
-  //      self = .atomic_fence_seqcst
-  //    case "atomic_singlethreadfence_acquire":
-  //      self = .atomic_singlethreadfence_acquire
-  //    case "atomic_singlethreadfence_release":
-  //      self = .atomic_singlethreadfence_release
-  //    case "atomic_singlethreadfence_acqrel":
-  //      self = .atomic_singlethreadfence_acqrel
-  //    case "atomic_singlethreadfence_seqcst":
-  //      self = .atomic_singlethreadfence_seqcst
-  //    default:
-  //      return nil
-  //    }
-  //  }
-  //
-  //  /// An atomic non-fence function whose name—up to the open parenthesis—is `n`, or `nil` if no such
-  //  /// built-in function exists.
-  //  private init?(atomic n: String) {
-  //    // The type of all atomics (except fences) is mentioned at the end.
-  //    let m = n.split(atLastIndexOf: "_")
-  //    guard let t = MachineType.ID(m.tail.dropFirst()) else { return nil }
-  //
-  //    switch m.head {
-  //    case "atomic_store_relaxed":
-  //      self = .atomic_store_relaxed(t)
-  //    case "atomic_store_release":
-  //      self = .atomic_store_release(t)
-  //    case "atomic_store_seqcst":
-  //      self = .atomic_store_seqcst(t)
-  //    case "atomic_load_relaxed":
-  //      self = .atomic_load_relaxed(t)
-  //    case "atomic_load_acquire":
-  //      self = .atomic_load_acquire(t)
-  //    case "atomic_load_seqcst":
-  //      self = .atomic_load_seqcst(t)
-  //    case "atomic_swap_relaxed":
-  //      self = .atomic_swap_relaxed(t)
-  //    case "atomic_swap_acquire":
-  //      self = .atomic_swap_acquire(t)
-  //    case "atomic_swap_release":
-  //      self = .atomic_swap_release(t)
-  //    case "atomic_swap_acqrel":
-  //      self = .atomic_swap_acqrel(t)
-  //    case "atomic_swap_seqcst":
-  //      self = .atomic_swap_seqcst(t)
-  //    case "atomic_add_relaxed":
-  //      self = .atomic_add_relaxed(t)
-  //    case "atomic_add_acquire":
-  //      self = .atomic_add_acquire(t)
-  //    case "atomic_add_release":
-  //      self = .atomic_add_release(t)
-  //    case "atomic_add_acqrel":
-  //      self = .atomic_add_acqrel(t)
-  //    case "atomic_add_seqcst":
-  //      self = .atomic_add_seqcst(t)
-  //    case "atomic_fadd_relaxed":
-  //      self = .atomic_fadd_relaxed(t)
-  //    case "atomic_fadd_acquire":
-  //      self = .atomic_fadd_acquire(t)
-  //    case "atomic_fadd_release":
-  //      self = .atomic_fadd_release(t)
-  //    case "atomic_fadd_acqrel":
-  //      self = .atomic_fadd_acqrel(t)
-  //    case "atomic_fadd_seqcst":
-  //      self = .atomic_fadd_seqcst(t)
-  //    case "atomic_sub_relaxed":
-  //      self = .atomic_sub_relaxed(t)
-  //    case "atomic_sub_acquire":
-  //      self = .atomic_sub_acquire(t)
-  //    case "atomic_sub_release":
-  //      self = .atomic_sub_release(t)
-  //    case "atomic_sub_acqrel":
-  //      self = .atomic_sub_acqrel(t)
-  //    case "atomic_sub_seqcst":
-  //      self = .atomic_sub_seqcst(t)
-  //    case "atomic_fsub_relaxed":
-  //      self = .atomic_fsub_relaxed(t)
-  //    case "atomic_fsub_acquire":
-  //      self = .atomic_fsub_acquire(t)
-  //    case "atomic_fsub_release":
-  //      self = .atomic_fsub_release(t)
-  //    case "atomic_fsub_acqrel":
-  //      self = .atomic_fsub_acqrel(t)
-  //    case "atomic_fsub_seqcst":
-  //      self = .atomic_fsub_seqcst(t)
-  //    case "atomic_max_relaxed":
-  //      self = .atomic_max_relaxed(t)
-  //    case "atomic_max_acquire":
-  //      self = .atomic_max_acquire(t)
-  //    case "atomic_max_release":
-  //      self = .atomic_max_release(t)
-  //    case "atomic_max_acqrel":
-  //      self = .atomic_max_acqrel(t)
-  //    case "atomic_max_seqcst":
-  //      self = .atomic_max_seqcst(t)
-  //    case "atomic_umax_relaxed":
-  //      self = .atomic_umax_relaxed(t)
-  //    case "atomic_umax_acquire":
-  //      self = .atomic_umax_acquire(t)
-  //    case "atomic_umax_release":
-  //      self = .atomic_umax_release(t)
-  //    case "atomic_umax_acqrel":
-  //      self = .atomic_umax_acqrel(t)
-  //    case "atomic_umax_seqcst":
-  //      self = .atomic_umax_seqcst(t)
-  //    case "atomic_fmax_relaxed":
-  //      self = .atomic_fmax_relaxed(t)
-  //    case "atomic_fmax_acquire":
-  //      self = .atomic_fmax_acquire(t)
-  //    case "atomic_fmax_release":
-  //      self = .atomic_fmax_release(t)
-  //    case "atomic_fmax_acqrel":
-  //      self = .atomic_fmax_acqrel(t)
-  //    case "atomic_fmax_seqcst":
-  //      self = .atomic_fmax_seqcst(t)
-  //    case "atomic_min_relaxed":
-  //      self = .atomic_min_relaxed(t)
-  //    case "atomic_min_acquire":
-  //      self = .atomic_min_acquire(t)
-  //    case "atomic_min_release":
-  //      self = .atomic_min_release(t)
-  //    case "atomic_min_acqrel":
-  //      self = .atomic_min_acqrel(t)
-  //    case "atomic_min_seqcst":
-  //      self = .atomic_min_seqcst(t)
-  //    case "atomic_umin_relaxed":
-  //      self = .atomic_umin_relaxed(t)
-  //    case "atomic_umin_acquire":
-  //      self = .atomic_umin_acquire(t)
-  //    case "atomic_umin_release":
-  //      self = .atomic_umin_release(t)
-  //    case "atomic_umin_acqrel":
-  //      self = .atomic_umin_acqrel(t)
-  //    case "atomic_umin_seqcst":
-  //      self = .atomic_umin_seqcst(t)
-  //    case "atomic_fmin_relaxed":
-  //      self = .atomic_fmin_relaxed(t)
-  //    case "atomic_fmin_acquire":
-  //      self = .atomic_fmin_acquire(t)
-  //    case "atomic_fmin_release":
-  //      self = .atomic_fmin_release(t)
-  //    case "atomic_fmin_acqrel":
-  //      self = .atomic_fmin_acqrel(t)
-  //    case "atomic_fmin_seqcst":
-  //      self = .atomic_fmin_seqcst(t)
-  //    case "atomic_and_relaxed":
-  //      self = .atomic_and_relaxed(t)
-  //    case "atomic_and_acquire":
-  //      self = .atomic_and_acquire(t)
-  //    case "atomic_and_release":
-  //      self = .atomic_and_release(t)
-  //    case "atomic_and_acqrel":
-  //      self = .atomic_and_acqrel(t)
-  //    case "atomic_and_seqcst":
-  //      self = .atomic_and_seqcst(t)
-  //    case "atomic_nand_relaxed":
-  //      self = .atomic_nand_relaxed(t)
-  //    case "atomic_nand_acquire":
-  //      self = .atomic_nand_acquire(t)
-  //    case "atomic_nand_release":
-  //      self = .atomic_nand_release(t)
-  //    case "atomic_nand_acqrel":
-  //      self = .atomic_nand_acqrel(t)
-  //    case "atomic_nand_seqcst":
-  //      self = .atomic_nand_seqcst(t)
-  //    case "atomic_or_relaxed":
-  //      self = .atomic_or_relaxed(t)
-  //    case "atomic_or_acquire":
-  //      self = .atomic_or_acquire(t)
-  //    case "atomic_or_release":
-  //      self = .atomic_or_release(t)
-  //    case "atomic_or_acqrel":
-  //      self = .atomic_or_acqrel(t)
-  //    case "atomic_or_seqcst":
-  //      self = .atomic_or_seqcst(t)
-  //    case "atomic_xor_relaxed":
-  //      self = .atomic_xor_relaxed(t)
-  //    case "atomic_xor_acquire":
-  //      self = .atomic_xor_acquire(t)
-  //    case "atomic_xor_release":
-  //      self = .atomic_xor_release(t)
-  //    case "atomic_xor_acqrel":
-  //      self = .atomic_xor_acqrel(t)
-  //    case "atomic_xor_seqcst":
-  //      self = .atomic_xor_seqcst(t)
-  //    case "atomic_cmpxchg_relaxed_relaxed":
-  //      self = .atomic_cmpxchg_relaxed_relaxed(t)
-  //    case "atomic_cmpxchg_relaxed_acquire":
-  //      self = .atomic_cmpxchg_relaxed_acquire(t)
-  //    case "atomic_cmpxchg_relaxed_seqcst":
-  //      self = .atomic_cmpxchg_relaxed_seqcst(t)
-  //    case "atomic_cmpxchg_acquire_relaxed":
-  //      self = .atomic_cmpxchg_acquire_relaxed(t)
-  //    case "atomic_cmpxchg_acquire_acquire":
-  //      self = .atomic_cmpxchg_acquire_acquire(t)
-  //    case "atomic_cmpxchg_acquire_seqcst":
-  //      self = .atomic_cmpxchg_acquire_seqcst(t)
-  //    case "atomic_cmpxchg_release_relaxed":
-  //      self = .atomic_cmpxchg_release_relaxed(t)
-  //    case "atomic_cmpxchg_release_acquire":
-  //      self = .atomic_cmpxchg_release_acquire(t)
-  //    case "atomic_cmpxchg_release_seqcst":
-  //      self = .atomic_cmpxchg_release_seqcst(t)
-  //    case "atomic_cmpxchg_acqrel_relaxed":
-  //      self = .atomic_cmpxchg_acqrel_relaxed(t)
-  //    case "atomic_cmpxchg_acqrel_acquire":
-  //      self = .atomic_cmpxchg_acqrel_acquire(t)
-  //    case "atomic_cmpxchg_acqrel_seqcst":
-  //      self = .atomic_cmpxchg_acqrel_seqcst(t)
-  //    case "atomic_cmpxchg_seqcst_relaxed":
-  //      self = .atomic_cmpxchg_seqcst_relaxed(t)
-  //    case "atomic_cmpxchg_seqcst_acquire":
-  //      self = .atomic_cmpxchg_seqcst_acquire(t)
-  //    case "atomic_cmpxchg_seqcst_seqcst":
-  //      self = .atomic_cmpxchg_seqcst_seqcst(t)
-  //    case "atomic_cmpxchgweak_relaxed_relaxed":
-  //      self = .atomic_cmpxchgweak_relaxed_relaxed(t)
-  //    case "atomic_cmpxchgweak_relaxed_acquire":
-  //      self = .atomic_cmpxchgweak_relaxed_acquire(t)
-  //    case "atomic_cmpxchgweak_relaxed_seqcst":
-  //      self = .atomic_cmpxchgweak_relaxed_seqcst(t)
-  //    case "atomic_cmpxchgweak_acquire_relaxed":
-  //      self = .atomic_cmpxchgweak_acquire_relaxed(t)
-  //    case "atomic_cmpxchgweak_acquire_acquire":
-  //      self = .atomic_cmpxchgweak_acquire_acquire(t)
-  //    case "atomic_cmpxchgweak_acquire_seqcst":
-  //      self = .atomic_cmpxchgweak_acquire_seqcst(t)
-  //    case "atomic_cmpxchgweak_release_relaxed":
-  //      self = .atomic_cmpxchgweak_release_relaxed(t)
-  //    case "atomic_cmpxchgweak_release_acquire":
-  //      self = .atomic_cmpxchgweak_release_acquire(t)
-  //    case "atomic_cmpxchgweak_release_seqcst":
-  //      self = .atomic_cmpxchgweak_release_seqcst(t)
-  //    case "atomic_cmpxchgweak_acqrel_relaxed":
-  //      self = .atomic_cmpxchgweak_acqrel_relaxed(t)
-  //    case "atomic_cmpxchgweak_acqrel_acquire":
-  //      self = .atomic_cmpxchgweak_acqrel_acquire(t)
-  //    case "atomic_cmpxchgweak_acqrel_seqcst":
-  //      self = .atomic_cmpxchgweak_acqrel_seqcst(t)
-  //    case "atomic_cmpxchgweak_seqcst_relaxed":
-  //      self = .atomic_cmpxchgweak_seqcst_relaxed(t)
-  //    case "atomic_cmpxchgweak_seqcst_acquire":
-  //      self = .atomic_cmpxchgweak_seqcst_acquire(t)
-  //    case "atomic_cmpxchgweak_seqcst_seqcst":
-  //      self = .atomic_cmpxchgweak_seqcst_seqcst(t)
-  //    default:
-  //      return nil
-  //    }
-  //  }
+   private init?(fence n: String) {
+     precondition(n.starts(with: "atomic_"))
+     switch n {
+     // case "atomic_fence_acquire":
+     //   self = .atomic_fence_acquire
+     // case "atomic_fence_release":
+     //   self = .atomic_fence_release
+     // case "atomic_fence_acqrel":
+     //   self = .atomic_fence_acqrel
+     // case "atomic_fence_seqcst":
+     //   self = .atomic_fence_seqcst
+     // case "atomic_singlethreadfence_acquire":
+     //   self = .atomic_singlethreadfence_acquire
+     // case "atomic_singlethreadfence_release":
+     //   self = .atomic_singlethreadfence_release
+     // case "atomic_singlethreadfence_acqrel":
+     //   self = .atomic_singlethreadfence_acqrel
+     // case "atomic_singlethreadfence_seqcst":
+     //   self = .atomic_singlethreadfence_seqcst
+     default:
+       return nil
+     }
+   }
+
+   /// An atomic non-fence function whose name—up to the open parenthesis—is `n`, or `nil` if no such
+   /// built-in function exists.
+    private init?(atomic n: String, uniquingTypesWith s: inout TypeStore) {
+      var tokens = n.split(separator: "_")[...]
+      guard let typeTok = tokens.popLast(),
+          let t = MachineType(typeTok)
+          else { return nil }
+
+      // Remaining tokens name the atomic op.
+      let head = tokens.joined(separator: "_")
+
+      switch head {
+     // case "atomic_store_relaxed":
+     //   self = .atomic_store_relaxed(t)
+     // case "atomic_store_release":
+     //   self = .atomic_store_release(t)
+     // case "atomic_store_seqcst":
+     //   self = .atomic_store_seqcst(t)
+     case "atomic_load_relaxed":
+         self = .atomic_load_relaxed(s.demand(t))
+     case "atomic_load_acquire":
+         self = .atomic_load_acquire(s.demand(t))
+     case "atomic_load_seqcst":
+         self = .atomic_load_seqcst(s.demand(t))
+     // case "atomic_swap_relaxed":
+     //   self = .atomic_swap_relaxed(t)
+     // case "atomic_swap_acquire":
+     //   self = .atomic_swap_acquire(t)
+     // case "atomic_swap_release":
+     //   self = .atomic_swap_release(t)
+     // case "atomic_swap_acqrel":
+     //   self = .atomic_swap_acqrel(t)
+     // case "atomic_swap_seqcst":
+     //   self = .atomic_swap_seqcst(t)
+     // case "atomic_add_relaxed":
+     //   self = .atomic_add_relaxed(t)
+     // case "atomic_add_acquire":
+     //   self = .atomic_add_acquire(t)
+     // case "atomic_add_release":
+     //   self = .atomic_add_release(t)
+     // case "atomic_add_acqrel":
+     //   self = .atomic_add_acqrel(t)
+     // case "atomic_add_seqcst":
+     //   self = .atomic_add_seqcst(t)
+     // case "atomic_fadd_relaxed":
+     //   self = .atomic_fadd_relaxed(t)
+     // case "atomic_fadd_acquire":
+     //   self = .atomic_fadd_acquire(t)
+     // case "atomic_fadd_release":
+     //   self = .atomic_fadd_release(t)
+     // case "atomic_fadd_acqrel":
+     //   self = .atomic_fadd_acqrel(t)
+     // case "atomic_fadd_seqcst":
+     //   self = .atomic_fadd_seqcst(t)
+     // case "atomic_sub_relaxed":
+     //   self = .atomic_sub_relaxed(t)
+     // case "atomic_sub_acquire":
+     //   self = .atomic_sub_acquire(t)
+     // case "atomic_sub_release":
+     //   self = .atomic_sub_release(t)
+     // case "atomic_sub_acqrel":
+     //   self = .atomic_sub_acqrel(t)
+     // case "atomic_sub_seqcst":
+     //   self = .atomic_sub_seqcst(t)
+     // case "atomic_fsub_relaxed":
+     //   self = .atomic_fsub_relaxed(t)
+     // case "atomic_fsub_acquire":
+     //   self = .atomic_fsub_acquire(t)
+     // case "atomic_fsub_release":
+     //   self = .atomic_fsub_release(t)
+     // case "atomic_fsub_acqrel":
+     //   self = .atomic_fsub_acqrel(t)
+     // case "atomic_fsub_seqcst":
+     //   self = .atomic_fsub_seqcst(t)
+     // case "atomic_max_relaxed":
+     //   self = .atomic_max_relaxed(t)
+     // case "atomic_max_acquire":
+     //   self = .atomic_max_acquire(t)
+     // case "atomic_max_release":
+     //   self = .atomic_max_release(t)
+     // case "atomic_max_acqrel":
+     //   self = .atomic_max_acqrel(t)
+     // case "atomic_max_seqcst":
+     //   self = .atomic_max_seqcst(t)
+     // case "atomic_umax_relaxed":
+     //   self = .atomic_umax_relaxed(t)
+     // case "atomic_umax_acquire":
+     //   self = .atomic_umax_acquire(t)
+     // case "atomic_umax_release":
+     //   self = .atomic_umax_release(t)
+     // case "atomic_umax_acqrel":
+     //   self = .atomic_umax_acqrel(t)
+     // case "atomic_umax_seqcst":
+     //   self = .atomic_umax_seqcst(t)
+     // case "atomic_fmax_relaxed":
+     //   self = .atomic_fmax_relaxed(t)
+     // case "atomic_fmax_acquire":
+     //   self = .atomic_fmax_acquire(t)
+     // case "atomic_fmax_release":
+     //   self = .atomic_fmax_release(t)
+     // case "atomic_fmax_acqrel":
+     //   self = .atomic_fmax_acqrel(t)
+     // case "atomic_fmax_seqcst":
+     //   self = .atomic_fmax_seqcst(t)
+     // case "atomic_min_relaxed":
+     //   self = .atomic_min_relaxed(t)
+     // case "atomic_min_acquire":
+     //   self = .atomic_min_acquire(t)
+     // case "atomic_min_release":
+     //   self = .atomic_min_release(t)
+     // case "atomic_min_acqrel":
+     //   self = .atomic_min_acqrel(t)
+     // case "atomic_min_seqcst":
+     //   self = .atomic_min_seqcst(t)
+     // case "atomic_umin_relaxed":
+     //   self = .atomic_umin_relaxed(t)
+     // case "atomic_umin_acquire":
+     //   self = .atomic_umin_acquire(t)
+     // case "atomic_umin_release":
+     //   self = .atomic_umin_release(t)
+     // case "atomic_umin_acqrel":
+     //   self = .atomic_umin_acqrel(t)
+     // case "atomic_umin_seqcst":
+     //   self = .atomic_umin_seqcst(t)
+     // case "atomic_fmin_relaxed":
+     //   self = .atomic_fmin_relaxed(t)
+     // case "atomic_fmin_acquire":
+     //   self = .atomic_fmin_acquire(t)
+     // case "atomic_fmin_release":
+     //   self = .atomic_fmin_release(t)
+     // case "atomic_fmin_acqrel":
+     //   self = .atomic_fmin_acqrel(t)
+     // case "atomic_fmin_seqcst":
+     //   self = .atomic_fmin_seqcst(t)
+     // case "atomic_and_relaxed":
+     //   self = .atomic_and_relaxed(t)
+     // case "atomic_and_acquire":
+     //   self = .atomic_and_acquire(t)
+     // case "atomic_and_release":
+     //   self = .atomic_and_release(t)
+     // case "atomic_and_acqrel":
+     //   self = .atomic_and_acqrel(t)
+     // case "atomic_and_seqcst":
+     //   self = .atomic_and_seqcst(t)
+     // case "atomic_nand_relaxed":
+     //   self = .atomic_nand_relaxed(t)
+     // case "atomic_nand_acquire":
+     //   self = .atomic_nand_acquire(t)
+     // case "atomic_nand_release":
+     //   self = .atomic_nand_release(t)
+     // case "atomic_nand_acqrel":
+     //   self = .atomic_nand_acqrel(t)
+     // case "atomic_nand_seqcst":
+     //   self = .atomic_nand_seqcst(t)
+     // case "atomic_or_relaxed":
+     //   self = .atomic_or_relaxed(t)
+     // case "atomic_or_acquire":
+     //   self = .atomic_or_acquire(t)
+     // case "atomic_or_release":
+     //   self = .atomic_or_release(t)
+     // case "atomic_or_acqrel":
+     //   self = .atomic_or_acqrel(t)
+     // case "atomic_or_seqcst":
+     //   self = .atomic_or_seqcst(t)
+     // case "atomic_xor_relaxed":
+     //   self = .atomic_xor_relaxed(t)
+     // case "atomic_xor_acquire":
+     //   self = .atomic_xor_acquire(t)
+     // case "atomic_xor_release":
+     //   self = .atomic_xor_release(t)
+     // case "atomic_xor_acqrel":
+     //   self = .atomic_xor_acqrel(t)
+     // case "atomic_xor_seqcst":
+     //   self = .atomic_xor_seqcst(t)
+     // case "atomic_cmpxchg_relaxed_relaxed":
+     //   self = .atomic_cmpxchg_relaxed_relaxed(t)
+     // case "atomic_cmpxchg_relaxed_acquire":
+     //   self = .atomic_cmpxchg_relaxed_acquire(t)
+     // case "atomic_cmpxchg_relaxed_seqcst":
+     //   self = .atomic_cmpxchg_relaxed_seqcst(t)
+     // case "atomic_cmpxchg_acquire_relaxed":
+     //   self = .atomic_cmpxchg_acquire_relaxed(t)
+     // case "atomic_cmpxchg_acquire_acquire":
+     //   self = .atomic_cmpxchg_acquire_acquire(t)
+     // case "atomic_cmpxchg_acquire_seqcst":
+     //   self = .atomic_cmpxchg_acquire_seqcst(t)
+     // case "atomic_cmpxchg_release_relaxed":
+     //   self = .atomic_cmpxchg_release_relaxed(t)
+     // case "atomic_cmpxchg_release_acquire":
+     //   self = .atomic_cmpxchg_release_acquire(t)
+     // case "atomic_cmpxchg_release_seqcst":
+     //   self = .atomic_cmpxchg_release_seqcst(t)
+     // case "atomic_cmpxchg_acqrel_relaxed":
+     //   self = .atomic_cmpxchg_acqrel_relaxed(t)
+     // case "atomic_cmpxchg_acqrel_acquire":
+     //   self = .atomic_cmpxchg_acqrel_acquire(t)
+     // case "atomic_cmpxchg_acqrel_seqcst":
+     //   self = .atomic_cmpxchg_acqrel_seqcst(t)
+     // case "atomic_cmpxchg_seqcst_relaxed":
+     //   self = .atomic_cmpxchg_seqcst_relaxed(t)
+     // case "atomic_cmpxchg_seqcst_acquire":
+     //   self = .atomic_cmpxchg_seqcst_acquire(t)
+     // case "atomic_cmpxchg_seqcst_seqcst":
+     //   self = .atomic_cmpxchg_seqcst_seqcst(t)
+     // case "atomic_cmpxchgweak_relaxed_relaxed":
+     //   self = .atomic_cmpxchgweak_relaxed_relaxed(t)
+     // case "atomic_cmpxchgweak_relaxed_acquire":
+     //   self = .atomic_cmpxchgweak_relaxed_acquire(t)
+     // case "atomic_cmpxchgweak_relaxed_seqcst":
+     //   self = .atomic_cmpxchgweak_relaxed_seqcst(t)
+     // case "atomic_cmpxchgweak_acquire_relaxed":
+     //   self = .atomic_cmpxchgweak_acquire_relaxed(t)
+     // case "atomic_cmpxchgweak_acquire_acquire":
+     //   self = .atomic_cmpxchgweak_acquire_acquire(t)
+     // case "atomic_cmpxchgweak_acquire_seqcst":
+     //   self = .atomic_cmpxchgweak_acquire_seqcst(t)
+     // case "atomic_cmpxchgweak_release_relaxed":
+     //   self = .atomic_cmpxchgweak_release_relaxed(t)
+     // case "atomic_cmpxchgweak_release_acquire":
+     //   self = .atomic_cmpxchgweak_release_acquire(t)
+     // case "atomic_cmpxchgweak_release_seqcst":
+     //   self = .atomic_cmpxchgweak_release_seqcst(t)
+     // case "atomic_cmpxchgweak_acqrel_relaxed":
+     //   self = .atomic_cmpxchgweak_acqrel_relaxed(t)
+     // case "atomic_cmpxchgweak_acqrel_acquire":
+     //   self = .atomic_cmpxchgweak_acqrel_acquire(t)
+     // case "atomic_cmpxchgweak_acqrel_seqcst":
+     //   self = .atomic_cmpxchgweak_acqrel_seqcst(t)
+     // case "atomic_cmpxchgweak_seqcst_relaxed":
+     //   self = .atomic_cmpxchgweak_seqcst_relaxed(t)
+     // case "atomic_cmpxchgweak_seqcst_acquire":
+     //   self = .atomic_cmpxchgweak_seqcst_acquire(t)
+     // case "atomic_cmpxchgweak_seqcst_seqcst":
+     //   self = .atomic_cmpxchgweak_seqcst_seqcst(t)
+     default:
+       return nil
+     }
+   }
 
 }
 

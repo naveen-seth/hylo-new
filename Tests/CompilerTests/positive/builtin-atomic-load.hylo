@@ -1,0 +1,9 @@
+//! stage:lowering
+
+public fun main() {
+  var x = 1
+  let p = Builtin.address(of: x)
+
+  // let z = Builtin.atomic_load_relaxed_i64(p)
+  //  _ = z
+}

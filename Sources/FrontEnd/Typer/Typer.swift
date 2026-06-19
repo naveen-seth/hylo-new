@@ -4141,7 +4141,7 @@ public struct Typer {
   /// Resolves `n` as a member of the built-in module.
   private mutating func resolve(builtin n: Name) -> [NameResolutionCandidate] {
     // Built-in names have no argument labels, operator notation, or introducer.
-    if !n.isSimple { return [] }
+    if (n.notation != .none) || (n.introducer != nil) { return [] }
 
     // Are we selecting a machine type?
     else if let m = MachineType(n.identifier) {
